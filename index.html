@@ -21,6 +21,7 @@ label{display:block;font-size:12px;font-weight:500;color:var(--mute);margin-bott
 .amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}.in{color:var(--in)}.out{color:var(--out)}
 small{color:var(--mute);display:block}a{color:var(--link);cursor:pointer}
 #ov{position:fixed;inset:0;background:#000d;z-index:20;overflow:auto;padding:48px 12px;text-align:center}#ov img{max-width:100%}.src{display:flex;gap:6px;margin-bottom:6px}.src select{flex:1;min-width:0}.src input{width:110px}
+fieldset.pay{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;padding:10px;min-width:0}legend{font-weight:600}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <header>Hisab Khata<span>Payment ledger and account records</span></header>
@@ -38,7 +39,7 @@ const $=s=>document.querySelector(s),app=$('#app');
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const rs=n=>'Rs '+Number(n||0).toLocaleString('en-PK');
 const key=s=>(s||'').trim().toLowerCase();
-let assets,from='',to='',db,sample,dl,base,pinDoc,tx=[],loaded=false,open=false,view='list',person='',q='';
+let ftype='all',assets,from='',to='',db,sample,dl,base,pinDoc,tx=[],loaded=false,open=false,view='list',person='',q='';
 const party=t=>t.type=='in'?t.sender:t.receiver;
 const linksOf=t=>t.type!='out'?[]:t.links||(t.link?[{id:t.link,amt:t.amount}]:[]);
 const inRange=t=>(!from||t.date.slice(0,10)>=from)&&(!to||t.date.slice(0,10)<=to);
@@ -81,7 +82,7 @@ function start(h){
  render();
 }
 const when=x=>E((x||'').replace('T',' '));
-const table=(list,extra,label)=>list.length?`<div class="tw"><table><tr><th>Date &amp; time</th><th>Type</th><th>Sender</th><th>Receiver</th><th class="amt">Amount</th>${label?`<th>${label}</th>`:''}<th></th></tr>${list.map(t=>`<tr><td>${when(t.date)}</td><td class="${t.type}">${t.type=='in'?'Received':'Sent'}</td><td><a data-p="${E(t.sender)}">${E(t.sender)}</a><small>${E(t.sTitle)}</small></td><td><a data-p="${E(t.receiver)}">${E(t.receiver)}</a><small>${E(t.rTitle)}</small></td><td class="amt ${t.type}">${rs(t.amount)}<small>${E(t.note)}</small><small>${t.txid?'ID: '+E(t.txid):''}</small></td>${label?`<td>${extra(t)}</td>`:''}<td>${t.slipId?`<a data-s="${E(t.slipId)}">View slip</a><br>`:''}<a data-e="${t.id}">Edit</a></td></tr>`).join('')}</table></div>`:'<p>No records yet.</p>';
+const table=(list,extra,label)=>list.length?`<div class="tw"><table><tr><th>Date &amp; time</th><th>Sender</th><th>Receiver</th><th>Type</th><th class="amt">Amount</th>${label?`<th>${label}</th>`:''}<th></th></tr>${list.map(t=>`<tr><td>${when(t.date)}</td><td><a data-p="${E(t.sender)}">${E(t.sender)}</a><small>${E(t.sTitle)}</small></td><td><a data-p="${E(t.receiver)}">${E(t.receiver)}</a><small>${E(t.rTitle)}</small></td><td class="${t.type}">${t.type=='in'?'Received':'Sent'}</td><td class="amt ${t.type}">${rs(t.amount)}<small>${E(t.note)}</small><small>${t.txid?'ID: '+E(t.txid):''}</small></td>${label?`<td>${extra(t)}</td>`:''}<td>${t.slipId?`<a data-s="${E(t.slipId)}">View slip</a><br>`:''}<a data-e="${t.id}">Edit</a></td></tr>`).join('')}</table></div>`:'<p>No records yet.</p>';
 const forwarded=t=>tx.flatMap(x=>linksOf(x).filter(l=>l.id==t.id).map(l=>`${E(x.receiver)}: ${rs(l.amt)}<small>${when(x.date)}</small>`)).join('')||'Not forwarded';
 const source=t=>linksOf(t).map(l=>{const s=tx.find(x=>x.id==l.id);return s?`${E(s.sender)}: ${rs(l.amt)}<small>${when(s.date)}</small>`:''}).join('')||'Not selected';
 function render(){
@@ -89,15 +90,14 @@ function render(){
  const ins=tx.filter(t=>t.type=='in'),outs=tx.filter(t=>t.type=='out');
  let h=`<nav><button class="p" id="new">+ New transaction</button><button id="l">Master Table</button><button id="pp">Individual Records</button>${dl?'<button id="bk">Export CSV</button>':''}<button id="lk">Lock</button><button id="im">Import CSV</button><button id="so">Sign out</button></nav>`;
  
- if(view=='list')h+=`<h1>Master Table</h1>${dates()}${dl?'<p><button id="pdf">PDF statement</button></p>':''}<label>Search by name, account, amount or date<input id="q" value="${E(q)}"></label><div id="rows"></div>`;
+ if(view=='list')h+=`<h1>Master Table</h1><div class="row">${[['all','All'],['in','Received'],['out','Sent']].map(([v,l])=>`<button data-f="${v}" class="${ftype==v?'p':''}">${l}</button>`).join('')}</div>${dates()}${dl?'<p><button id="pdf">PDF statement</button></p>':''}<label>Search by name, account, amount or date<input id="q" value="${E(q)}"></label><div id="rows"></div>`;
  if(view=='people'){
   const m=new Map(tx.flatMap(t=>[[key(t.sender),t.sender],[key(t.receiver),t.receiver]]));
   h+=m.size?`<div class="tw"><table><tr><th>Name</th><th class="amt">Transactions</th></tr>${[...m].map(([k,n])=>`<tr><td><a data-p="${E(n)}">${E(n)}</a></td><td class="amt">${tx.filter(t=>key(t.sender)==k||key(t.receiver)==k).length}</td></tr>`).join('')}</table></div>`:'<p>No profiles yet.</p>';
  }
  if(view=='person'){
   const k=key(person),a=tx.filter(t=>key(t.sender)==k&&inRange(t)),b=tx.filter(t=>key(t.receiver)==k&&inRange(t));
-  const link=t=>t.type=='in'?forwarded(t):source(t);
-  h+=`<h1>${E(person)}</h1>${dates()}${dl?'<p><button id="pdf">PDF statement</button></p>':''}`+`<h2>Sent by this person</h2>${table(a,link,'Forwarded to / Funded by')}<h2>Received by this person</h2>${table(b,link,'Forwarded to / Funded by')}`;
+  h+=`<h1>${E(person)}</h1>${dates()}${dl?'<p><button id="pdf">PDF statement</button></p>':''}`+`<h2>Sent by this person</h2>${table(a)}<h2>Received by this person</h2>${table(b)}`;
  }
   app.innerHTML=h;
  $('#new').onclick=()=>form();
@@ -107,11 +107,12 @@ function render(){
  $('#lk').onclick=()=>lock(pinHash);
  if(dl)$('#bk').onclick=backup;
  if(view=='list'){
-  const rows=()=>{$('#rows').innerHTML=table(tx.filter(t=>inRange(t)&&key([t.date,t.sender,t.receiver,t.sTitle,t.rTitle,t.amount,t.note,t.txid].join(' ')).includes(key(q))));bind()};
+  const rows=()=>{$('#rows').innerHTML=table(tx.filter(t=>inRange(t)&&(ftype=='all'||t.type==ftype)&&key([t.date,t.sender,t.receiver,t.sTitle,t.rTitle,t.amount,t.note,t.txid].join(' ')).includes(key(q))));bind()};
   $('#q').oninput=e=>{q=e.target.value;rows()};rows();
  }else bind();
 }
 function bind(){
+ app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ftype=b.dataset.f;render()});
  for(const i of ['from','to']){const e=$('#'+i);if(e)e.onchange=()=>{if(i=='from')from=e.value;else to=e.value;render()}}
  if($('#pdf'))$('#pdf').onclick=pdf;
  app.querySelectorAll('[data-s]').forEach(a=>a.onclick=()=>{const o=document.createElement('div');o.id='ov';o.innerHTML=`<p><button>Close</button></p><img alt="Payment slip" >`;window.slipUrl(a.dataset.s).then(u=>o.querySelector('img').src=u).catch(()=>o.querySelector('img').alt='Slip not available offline');o.querySelector('button').onclick=()=>o.remove();app.append(o)});
@@ -120,12 +121,13 @@ function bind(){
 }
 async function pdf(){
  const k=key(person),one=view=='person';
- const list=tx.filter(t=>inRange(t)&&(one?key(t.sender)==k||key(t.receiver)==k:key([t.date,t.sender,t.receiver,t.sTitle,t.rTitle,t.amount,t.note,t.txid].join(' ')).includes(key(q))));
+
+ const list=tx.filter(t=>inRange(t)&&(one||ftype=='all'||t.type==ftype)&&(one?key(t.sender)==k||key(t.receiver)==k:key([t.date,t.sender,t.receiver,t.sTitle,t.rTitle,t.amount,t.note,t.txid].join(' ')).includes(key(q))));
  try{
   const d=new jspdf.jsPDF({orientation:'landscape'});
   d.text(one?'Account statement: '+person:'Transaction statement',14,15);
   d.setFontSize(10);d.text('Period: '+(from||'start')+' to '+(to||'today'),14,22);
-  d.autoTable({startY:27,headStyles:{fillColor:[10,42,94]},head:[['Date & time','Type','Transaction ID','Sender','Receiver','Amount']],body:list.map(t=>[t.date.replace('T',' '),t.type=='in'?'Received':'Sent',t.txid||'',t.sender,t.receiver,rs(t.amount)])});
+  d.autoTable({startY:27,headStyles:{fillColor:[10,42,94]},head:[['Date & time','Transaction ID','Sender','Receiver','Type','Amount']],body:list.map(t=>[t.date.replace('T',' '),t.txid||'',t.sender,t.receiver,t.type=='in'?'Received':'Sent',rs(t.amount)])});
   await dl.save({filename:'statement.pdf',data:d.output('blob')});
  }catch(e){}
 }
@@ -151,53 +153,79 @@ async function backup(){
 function form(t){
  view='form';
  const d=new Date(),now=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);
- const v=t||{type:'in',date:now};
+ const v=t||{type:ftype=='out'?'out':'in',date:now};
  const f=(id,l,extra='')=>`<label>${l}<input id="${id}" value="${E(v[id])}" ${extra}></label>`;
  const names=[...new Set(tx.flatMap(x=>[x.sender,x.receiver]))];
  app.innerHTML=`<div class="box"><h1>${t?'Edit transaction':'New transaction'}</h1>
- ${sample?'<label>Upload payment slip<input id="slip" type="file" accept="image/*"></label>':''}<p id="st" role="status"></p>
  <label>Transaction type<select id="type"><option value="in">Received</option><option value="out">Sent</option></select></label>
- ${f('date','Date and time','type="datetime-local"')}${f('txid','Transaction ID / reference number')}${f('amount','Amount (PKR)','type="number" min="1" step="any"')}
- ${f('sTitle','Sender account title')}${f('rTitle','Receiver account title')}
  ${f('sender','Sender name','autocomplete="off"')}<div class="row" id="s_sender"></div>${f('receiver','Receiver name','autocomplete="off"')}<div class="row" id="s_receiver"></div>
- <div id="lw"><label>Funded by received payments (choose one or more, with amount from each)</label><div id="srcs"></div><p><button type="button" id="add">+ Add source</button></p></div>
- ${f('note','Note (optional)')}<datalist id="n">${names.map(n=>`<option value="${E(n)}">`).join('')}</datalist>
+ ${t?'':'<label>Upload slips (you can select several at once)<input id="many" type="file" accept="image/*" multiple></label>'}
+ <div id="pays"></div>${t?'':'<p><button type="button" id="more">+ Add another payment</button></p>'}
+ ${f('note','Note (optional)')}<p id="st" role="status"></p>
  <div class="row"><button class="p" id="save">Save</button><button id="no">Back</button>${t?'<button id="del">Delete</button>':''}</div></div>`;
- $('#type').value=v.type;const opts=tx.filter(x=>x.type=='in'&&x.id!=v.id).map(x=>`<option value="${x.id}">${E(x.sender)} - ${rs(x.amount)} - ${when(x.date)}</option>`).join('');
- const addSrc=(l={})=>{const r=document.createElement('div');r.className='src';r.innerHTML=`<select aria-label="Source payment"><option value="">Select payment</option>${opts}</select><input type="number" placeholder="Amount" aria-label="Amount from this payment">`;r.firstChild.value=l.id||'';r.lastChild.value=l.amt||'';$('#srcs').append(r)};
- (linksOf(v).length?linksOf(v):[{}]).forEach(addSrc);$('#add').onclick=()=>addSrc();
+ $('#type').value=v.type;
+ const addPay=(p={date:now})=>{
+  const b=document.createElement('fieldset');b.className='pay';
+  const g=(k,l,x='')=>`<label>${l}<input data-k="${k}" value="${E(p[k])}" ${x}></label>`;
+  b.innerHTML=`<legend>Payment</legend><label>Payment slip<input class="slip" type="file" accept="image/*"></label><small class="note"></small>
+  ${g('date','Date and time','type="datetime-local"')}${g('amount','Amount (PKR)','type="number" min="1" step="any"')}${g('txid','Transaction ID / reference number')}${g('sTitle','Sender account title')}${g('rTitle','Receiver account title')}${t?'':'<button type="button" class="rm">Remove this payment</button>'}`;
+  b.querySelector('.slip').onchange=e=>{b.file=e.target.files[0];read(b)};
+  const rm=b.querySelector('.rm');if(rm)rm.onclick=()=>{if(app.querySelectorAll('.pay').length>1)b.remove()};
+  $('#pays').append(b);return b;
+ };
+ addPay(t||{date:now});
+ if(!t){
+  $('#more').onclick=()=>addPay();
+  $('#many').onchange=async e=>{
+   const files=[...e.target.files];if(!files.length)return;
+   // drop untouched empty blocks, then one block per slip
+   app.querySelectorAll('.pay').forEach(b=>{if(!b.file&&!b.querySelector('[data-k=amount]').value)b.remove()});
+   const made=files.map(file=>{const b=addPay();b.file=file;b.querySelector('.note').textContent=file.name+': waiting…';return b});
+   for(const b of made)if(b.isConnected)await read(b);
+  };
+ }
  for(const i of ['sender','receiver']){
   const inp=$('#'+i),box=$('#s_'+i);
-  const show=()=>{const w=key(inp.value);box.replaceChildren(...names.filter(n=>n&&key(n).includes(w)&&key(n)!=w).slice(0,6).map(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>{inp.value=n;box.replaceChildren()};return b}))};
-  inp.onfocus=inp.oninput=show;
+  inp.onfocus=inp.oninput=()=>{const w=key(inp.value);box.replaceChildren(...names.filter(n=>n&&key(n).includes(w)&&key(n)!=w).slice(0,6).map(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>{inp.value=n;box.replaceChildren()};return b}))};
  }
- const tog=()=>$('#lw').hidden=$('#type').value!='out';$('#type').onchange=tog;tog();
  $('#no').onclick=()=>{view='list';render()};
- if(sample)$('#slip').onchange=e=>read(e.target.files[0]);
  let sure=false;
  $('#save').onclick=async()=>{
-  const o={};['type','date','txid','amount','sTitle','rTitle','sender','receiver','note'].forEach(i=>o[i]=$('#'+i).value.trim());
-  o.amount=Number(o.amount);o.links=o.type=='out'?[...app.querySelectorAll('.src')].map(r=>({id:r.firstChild.value,amt:Number(r.lastChild.value)||0})).filter(l=>l.id):[];
-  if(o.links.length==1&&!o.links[0].amt)o.links[0].amt=o.amount;
-  if(o.links.some(l=>!(l.amt>0))||total(o.links.map(l=>({amount:l.amt})))>o.amount+0.001)return msg('Enter an amount for each source. Together they cannot exceed the payment amount.');
-  if(new Set(o.links.map(l=>l.id)).size<o.links.length)return msg('The same source is selected twice.');
-  for(const l of o.links){const used=tx.filter(x=>x.id!=v.id).flatMap(linksOf).filter(y=>y.id==l.id).reduce((n,y)=>n+y.amt,0);if(used+l.amt>tx.find(x=>x.id==l.id)?.amount+0.001)return msg('A source payment does not have that much left to forward.')}
+  if(app.querySelector('.pay[data-busy]'))return msg('Please wait, a slip is still being read.');
+  const head={};for(const i of ['type','sender','receiver','note'])head[i]=$('#'+i).value.trim();
+  if(!head.sender||!head.receiver)return msg('Sender name and receiver name are required.');
+  const blocks=[...app.querySelectorAll('.pay')],list=[];
+  for(const [n,b] of blocks.entries()){
+   const o={...head,links:v.links||(v.link?[{id:v.link,amt:v.amount}]:[])};
+   b.querySelectorAll('[data-k]').forEach(i=>o[i.dataset.k]=i.value.trim());
+   o.amount=Number(o.amount);
+   if(!o.date||!(o.amount>0))return msg('Payment '+(n+1)+': date and amount are required.');
+   list.push(o);
+  }
   const near=(a,b)=>{a=key(a).replace(/\s/g,'');b=key(b).replace(/\s/g,'');let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!=b[j-1]));p=c}return p[b.length]<=(Math.min(a.length,b.length)>4?2:1)};
   for(const i of ['sender','receiver']){
-   const same=names.find(n=>key(n)==key(o[i]));if(same){o[i]=same;continue}
-   const like=names.find(n=>n&&near(n,o[i]));
-   if(like&&$('#'+i).dataset.ok!=o[i]){$('#'+i).dataset.ok=o[i];return msg('"'+o[i]+'" looks like the existing name "'+like+'". Tap the name field to pick it, or press Save again to create a new profile.')}
+   const same=names.find(n=>key(n)==key(head[i]));if(same){list.forEach(o=>o[i]=same);continue}
+   const like=names.find(n=>n&&near(n,head[i]));
+   if(like&&$('#'+i).dataset.ok!=head[i]){$('#'+i).dataset.ok=head[i];return msg('"'+head[i]+'" looks like the existing name "'+like+'". Tap the name field to pick it, or press Save again to create a new profile.')}
   }
-  const id=x=>key(x).replace(/\s/g,'');
-  if(o.txid&&tx.some(x=>x.id!=v.id&&id(x.txid||'')==id(o.txid)&&x.amount==o.amount))return msg('This transaction ID is already recorded. Duplicate slip blocked.');
-  if(!o.date||!(o.amount>0)||!o.sender||!o.receiver)return msg('Date, amount, sender name and receiver name are required.');
-  if(!sure&&tx.some(x=>x.id!=v.id&&x.amount==o.amount&&x.date==o.date&&x.type==o.type)){sure=true;return msg('An entry with this time and amount already exists. Press Save again to keep both.')}
+  const id=x=>key(x).replace(/\s/g,''),others=tx.filter(x=>x.id!=v.id);
+  const dupe=(o,n)=>[...others,...list.slice(0,n)];
+  const n1=list.findIndex((o,n)=>o.txid&&dupe(o,n).some(x=>id(x.txid||'')==id(o.txid)&&x.amount==o.amount));
+  if(n1>=0)return msg('Payment '+(n1+1)+': this transaction ID is already recorded. Duplicate slip blocked.');
+  if(!sure&&list.some((o,n)=>dupe(o,n).some(x=>x.amount==o.amount&&x.date==o.date&&x.type==o.type))){sure=true;return msg('A payment with the same time and amount already exists. Press Save again to keep both.')}
   $('#save').disabled=true;
-  try{const c=db.collection(base+'/book/tx');o.slipId=v.slipId||'';const file=$('#slip')?.files[0];
-   if(file&&assets)o.slipId=(await assets.upload(file)).id;
-   await(t?c.doc(t.id):c.doc()).set(o);
-   if(v.slipId&&v.slipId!=o.slipId)assets?.delete(v.slipId).catch(()=>{});view='list';render()}
-  catch(e){msg('Not saved. Try again.');$('#save').disabled=false}
+  try{
+   const c=db.collection(base+'/book/tx');
+   for(const [n,o] of list.entries()){
+    o.slipId=v.slipId||'';const file=blocks[n].file;
+    if(file&&assets)o.slipId=(await assets.upload(file)).id;
+    await(t?c.doc(t.id):c.doc()).set(o);
+    if(v.slipId&&v.slipId!=o.slipId)assets?.delete(v.slipId).catch(()=>{});
+    // a saved block is removed, so a retry cannot add it twice
+    if(!t)blocks[n].remove();
+   }
+   view='list';render();
+  }catch(e){msg('Not saved. Payments still shown here were not saved. Try again.');$('#save').disabled=false}
  };
  if(t)$('#del').onclick=async e=>{
   if(e.target.textContent=='Delete')return e.target.textContent='Confirm delete';
@@ -205,15 +233,14 @@ function form(t){
  };
 }
 const msg=s=>{const m=$('#st');if(m){m.textContent=s;m.scrollIntoView({block:'nearest'})}};
-async function read(file){
- if(!file)return;
- const save=$('#save');save.disabled=true;msg('Reading slip…');
+async function read(b){
+ if(!b.file)return;
+ const note=b.querySelector('.note');b.dataset.busy=1;note.textContent='Reading slip…';
  try{
-  const r=await sample.json('This is a bank or wallet payment slip. Reply with JSON only: {"date":"YYYY-MM-DDTHH:MM (24h) or empty","amount":number or null,"sTitle":"sender account title","rTitle":"receiver account title","txid":"transaction or reference number"}. Use empty values for anything not clearly visible. Never guess. The amount is the transferred amount, not fees or balance.',{images:[file]});
-  if(!save.isConnected)return;
-  for(const i of ['date','amount','sTitle','rTitle','txid'])$('#'+i).value=r[i]??'';
-  msg('Details filled. Check them against the slip and complete any empty fields. If the time shows 00:00, type it from the slip.');
- }catch(e){msg('Could not read the slip. Enter the details manually.')}
- save.disabled=false;
+  const r=await sample.json('',{images:[b.file]});
+  for(const k of ['date','amount','sTitle','rTitle','txid'])b.querySelector('[data-k='+k+']').value=r[k]??'';
+  note.textContent='Details filled. Check them against the slip. If the time shows 00:00, type it.';
+ }catch(e){note.textContent='Could not read this slip. Enter the details manually.'}
+ delete b.dataset.busy;
 }
 </script>
