@@ -1,0 +1,219 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<title>Hisab Khata</title>
+<meta name="claude:search" content="A private payment ledger in Roman Urdu. Upload a bank payment slip to fill in the details, record money received and sent, and view each person’s profile. Green and red bank-book style, behind a PIN lock.">
+<style>
+:root{--bg:#f3f5f9;--card:#fff;--ink:#0d1b33;--mute:#5b6880;--line:#dde3ed;--in:#0a7a4d;--out:#b42332;--navy:#0a2a5e;--gold:#c9a24b;--link:#1450b4;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#08101f;--card:#111c31;--ink:#e8edf6;--mute:#98a6bf;--line:#253450;--in:#4fd39a;--out:#ff8791;--navy:#14336b;--link:#8cb6ff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#08101f;--card:#111c31;--ink:#e8edf6;--mute:#98a6bf;--line:#253450;--in:#4fd39a;--out:#ff8791;--navy:#14336b;--link:#8cb6ff;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+header{background:var(--navy);color:#fff;border-bottom:3px solid var(--gold);padding:14px 16px;font-size:18px;font-weight:600}header span{display:block;font-size:12px;font-weight:400;opacity:.75}
+main{max-width:1080px;margin:auto;padding:16px}h1{font-size:20px;margin:0 0 14px}h2{font-size:15px;margin:20px 0 8px}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:9px 12px;max-width:100%}button{cursor:pointer;font-weight:500}
+.p{background:var(--navy);border-color:var(--navy);color:#fff}
+nav,.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+label{display:block;font-size:12px;font-weight:500;color:var(--mute);margin-bottom:10px}label>*{display:block;width:100%;margin-top:3px}
+.box{max-width:520px;margin:auto;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:8px;padding:18px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}.sum div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;color:var(--mute);font-size:12px}.sum b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--mute);font-weight:600}tr:last-child td{border:0}
+.amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}.in{color:var(--in)}.out{color:var(--out)}
+small{color:var(--mute);display:block}a{color:var(--link);cursor:pointer}
+#ov{position:fixed;inset:0;background:#000d;z-index:20;overflow:auto;padding:48px 12px;text-align:center}#ov img{max-width:100%}.src{display:flex;gap:6px;margin-bottom:6px}.src select{flex:1;min-width:0}.src input{width:110px}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<header>Hisab Khata<span>Payment ledger and account records</span></header>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<main id="app">Loading…</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="config.js"></script>
+<script src="shim.js"></script>
+<script>
+const $=s=>document.querySelector(s),app=$('#app');
+const E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rs=n=>'Rs '+Number(n||0).toLocaleString('en-PK');
+const key=s=>(s||'').trim().toLowerCase();
+let assets,from='',to='',db,sample,dl,base,pinDoc,tx=[],loaded=false,open=false,view='list',person='',q='';
+const party=t=>t.type=='in'?t.sender:t.receiver;
+const linksOf=t=>t.type!='out'?[]:t.links||(t.link?[{id:t.link,amt:t.amount}]:[]);
+const inRange=t=>(!from||t.date.slice(0,10)>=from)&&(!to||t.date.slice(0,10)<=to);
+const dates=()=>`<div class="row"><label style="flex:1">From date<input id="from" type="date" value="${from}"></label><label style="flex:1">To date<input id="to" type="date" value="${to}"></label></div>`;
+const total=a=>a.reduce((s,t)=>s+Number(t.amount),0);
+
+(async()=>{
+ try{
+  const u=await claude.use('user');db=await claude.use('db');
+  sample=await claude.use('sample');dl=await claude.use('downloads');assets=await claude.use('assets');
+  if(!u||!db){app.textContent='Sign in to your Claude account, then open this page.';return}
+  base='data/users/'+await u.id();
+  pinDoc=db.doc(base+'/pin');
+  const s=await pinDoc.get();
+  lock(s.exists?s.data().hash:null);
+ }catch(e){app.textContent='Could not load data. Check your connection and reopen.'}
+})();
+
+async function hash(p){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(base+p));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function lock(h){
+ open=false;
+ app.innerHTML=`<div class="box"><h1>Secure sign in</h1><label>${h?'Enter your PIN':'Create a PIN (at least 4 digits)'}<input id="pin" type="password" inputmode="numeric"></label><button class="p" id="go">${h?'Sign in':'Set PIN'}</button><p id="m"></p></div>`;
+ $('#go').onclick=async()=>{
+  const p=$('#pin').value;if(p.length<4)return $('#m').textContent='PIN must be at least 4 digits.';
+  try{
+   const x=await hash(p);
+   if(h&&x!==h)return $('#m').textContent='Incorrect PIN.';
+   if(!h){await pinDoc.set({hash:x});h=x}
+   start(h);
+  }catch(e){$('#m').textContent='Could not check the PIN. Try again.'}
+ };
+}
+let pinHash,unsub;
+function start(h){
+ pinHash=h;open=true;
+ if(!unsub)unsub=db.collection(base+'/book/tx').onSnapshot(s=>{
+  tx=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  loaded=true;if(open&&view!='form')render();
+ },()=>{if(open)app.textContent='Could not load records. Reopen the page.'});
+ render();
+}
+const when=x=>E((x||'').replace('T',' '));
+const table=(list,extra,label)=>list.length?`<div class="tw"><table><tr><th>Date &amp; time</th><th>Type</th><th>Sender</th><th>Receiver</th><th class="amt">Amount</th>${label?`<th>${label}</th>`:''}<th></th></tr>${list.map(t=>`<tr><td>${when(t.date)}</td><td class="${t.type}">${t.type=='in'?'Received':'Sent'}</td><td><a data-p="${E(t.sender)}">${E(t.sender)}</a><small>${E(t.sTitle)}</small></td><td><a data-p="${E(t.receiver)}">${E(t.receiver)}</a><small>${E(t.rTitle)}</small></td><td class="amt ${t.type}">${rs(t.amount)}<small>${E(t.note)}</small><small>${t.txid?'ID: '+E(t.txid):''}</small></td>${label?`<td>${extra(t)}</td>`:''}<td>${t.slipId?`<a data-s="${E(t.slipId)}">View slip</a><br>`:''}<a data-e="${t.id}">Edit</a></td></tr>`).join('')}</table></div>`:'<p>No records yet.</p>';
+const forwarded=t=>tx.flatMap(x=>linksOf(x).filter(l=>l.id==t.id).map(l=>`${E(x.receiver)}: ${rs(l.amt)}<small>${when(x.date)}</small>`)).join('')||'Not forwarded';
+const source=t=>linksOf(t).map(l=>{const s=tx.find(x=>x.id==l.id);return s?`${E(s.sender)}: ${rs(l.amt)}<small>${when(s.date)}</small>`:''}).join('')||'Not selected';
+function render(){
+ if(!loaded){app.textContent='Loading records…';return}
+ const ins=tx.filter(t=>t.type=='in'),outs=tx.filter(t=>t.type=='out');
+ let h=`<nav><button class="p" id="new">+ New transaction</button><button id="l">Master Table</button><button id="pp">Individual Records</button>${dl?'<button id="bk">Export CSV</button>':''}<button id="lk">Lock</button><button id="im">Import CSV</button><button id="so">Sign out</button></nav>`;
+ 
+ if(view=='list')h+=`<h1>Master Table</h1>${dates()}${dl?'<p><button id="pdf">PDF statement</button></p>':''}<label>Search by name, account, amount or date<input id="q" value="${E(q)}"></label><div id="rows"></div>`;
+ if(view=='people'){
+  const m=new Map(tx.flatMap(t=>[[key(t.sender),t.sender],[key(t.receiver),t.receiver]]));
+  h+=m.size?`<div class="tw"><table><tr><th>Name</th><th class="amt">Transactions</th></tr>${[...m].map(([k,n])=>`<tr><td><a data-p="${E(n)}">${E(n)}</a></td><td class="amt">${tx.filter(t=>key(t.sender)==k||key(t.receiver)==k).length}</td></tr>`).join('')}</table></div>`:'<p>No profiles yet.</p>';
+ }
+ if(view=='person'){
+  const k=key(person),a=tx.filter(t=>key(t.sender)==k&&inRange(t)),b=tx.filter(t=>key(t.receiver)==k&&inRange(t));
+  const link=t=>t.type=='in'?forwarded(t):source(t);
+  h+=`<h1>${E(person)}</h1>${dates()}${dl?'<p><button id="pdf">PDF statement</button></p>':''}`+`<h2>Sent by this person</h2>${table(a,link,'Forwarded to / Funded by')}<h2>Received by this person</h2>${table(b,link,'Forwarded to / Funded by')}`;
+ }
+  app.innerHTML=h;
+ $('#new').onclick=()=>form();
+ $('#l').onclick=()=>{view='list';render()};
+ $('#pp').onclick=()=>{view='people';render()};
+ $('#so').onclick=()=>signOutApp();$('#im').onclick=importCsv;
+ $('#lk').onclick=()=>lock(pinHash);
+ if(dl)$('#bk').onclick=backup;
+ if(view=='list'){
+  const rows=()=>{$('#rows').innerHTML=table(tx.filter(t=>inRange(t)&&key([t.date,t.sender,t.receiver,t.sTitle,t.rTitle,t.amount,t.note,t.txid].join(' ')).includes(key(q))));bind()};
+  $('#q').oninput=e=>{q=e.target.value;rows()};rows();
+ }else bind();
+}
+function bind(){
+ for(const i of ['from','to']){const e=$('#'+i);if(e)e.onchange=()=>{if(i=='from')from=e.value;else to=e.value;render()}}
+ if($('#pdf'))$('#pdf').onclick=pdf;
+ app.querySelectorAll('[data-s]').forEach(a=>a.onclick=()=>{const o=document.createElement('div');o.id='ov';o.innerHTML=`<p><button>Close</button></p><img alt="Payment slip" >`;window.slipUrl(a.dataset.s).then(u=>o.querySelector('img').src=u).catch(()=>o.querySelector('img').alt='Slip not available offline');o.querySelector('button').onclick=()=>o.remove();app.append(o)});
+ app.querySelectorAll('[data-p]').forEach(a=>a.onclick=()=>{person=a.dataset.p;view='person';render();scrollTo(0,0)});
+ app.querySelectorAll('[data-e]').forEach(a=>a.onclick=()=>form(tx.find(t=>t.id==a.dataset.e)));
+}
+async function pdf(){
+ const k=key(person),one=view=='person';
+ const list=tx.filter(t=>inRange(t)&&(one?key(t.sender)==k||key(t.receiver)==k:key([t.date,t.sender,t.receiver,t.sTitle,t.rTitle,t.amount,t.note,t.txid].join(' ')).includes(key(q))));
+ try{
+  const d=new jspdf.jsPDF({orientation:'landscape'});
+  d.text(one?'Account statement: '+person:'Transaction statement',14,15);
+  d.setFontSize(10);d.text('Period: '+(from||'start')+' to '+(to||'today'),14,22);
+  d.autoTable({startY:27,headStyles:{fillColor:[10,42,94]},head:[['Date & time','Type','Transaction ID','Sender','Receiver','Amount']],body:list.map(t=>[t.date.replace('T',' '),t.type=='in'?'Received':'Sent',t.txid||'',t.sender,t.receiver,rs(t.amount)])});
+  await dl.save({filename:'statement.pdf',data:d.output('blob')});
+ }catch(e){}
+}
+function importCsv(){
+ const i=document.createElement('input');i.type='file';i.accept='.csv';
+ i.onchange=async()=>{
+  const t=(await i.files[0].text()).replace(/^\ufeff/,'');
+  const rows=t.split(/\n(?=")/).map(l=>[...l.matchAll(/"((?:[^"]|"")*)"/g)].map(m=>m[1].replace(/""/g,'"'))).slice(1);
+  for(const [type,date,sender,sTitle,receiver,rTitle,amount,,note,txid] of rows){
+   if(!date||!amount)continue;
+   const id=[date,sender,receiver,amount,txid].join('_').replace(/[^\w]/g,'-');
+   await db.collection(base+'/book/tx').doc(id).set({type:type=='Received'?'in':'out',date,sender,sTitle,receiver,rTitle,amount:Number(amount),note:note||'',txid:txid||'',links:[]});
+  }
+ };
+ i.click();
+}
+async function backup(){
+ const c=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const by=t=>linksOf(t).map(l=>(tx.find(x=>x.id==l.id)?.sender||'')+' '+l.amt).join('; ');
+ const r=[['Type','Date','Sender','Sender account','Receiver','Receiver account','Amount','Funded by','Note','Transaction ID'],...tx.map(t=>[t.type=='in'?'Received':'Sent',t.date,t.sender,t.sTitle,t.receiver,t.rTitle,t.amount,by(t),t.note,t.txid])];
+ try{await dl.save({filename:'ledger-backup.csv',data:'\ufeff'+r.map(x=>x.map(c).join(',')).join('\n')})}catch(e){}
+}
+function form(t){
+ view='form';
+ const d=new Date(),now=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);
+ const v=t||{type:'in',date:now};
+ const f=(id,l,extra='')=>`<label>${l}<input id="${id}" value="${E(v[id])}" ${extra}></label>`;
+ const names=[...new Set(tx.flatMap(x=>[x.sender,x.receiver]))];
+ app.innerHTML=`<div class="box"><h1>${t?'Edit transaction':'New transaction'}</h1>
+ ${sample?'<label>Upload payment slip<input id="slip" type="file" accept="image/*"></label>':''}<p id="st" role="status"></p>
+ <label>Transaction type<select id="type"><option value="in">Received</option><option value="out">Sent</option></select></label>
+ ${f('date','Date and time','type="datetime-local"')}${f('txid','Transaction ID / reference number')}${f('amount','Amount (PKR)','type="number" min="1" step="any"')}
+ ${f('sTitle','Sender account title')}${f('rTitle','Receiver account title')}
+ ${f('sender','Sender name','autocomplete="off"')}<div class="row" id="s_sender"></div>${f('receiver','Receiver name','autocomplete="off"')}<div class="row" id="s_receiver"></div>
+ <div id="lw"><label>Funded by received payments (choose one or more, with amount from each)</label><div id="srcs"></div><p><button type="button" id="add">+ Add source</button></p></div>
+ ${f('note','Note (optional)')}<datalist id="n">${names.map(n=>`<option value="${E(n)}">`).join('')}</datalist>
+ <div class="row"><button class="p" id="save">Save</button><button id="no">Back</button>${t?'<button id="del">Delete</button>':''}</div></div>`;
+ $('#type').value=v.type;const opts=tx.filter(x=>x.type=='in'&&x.id!=v.id).map(x=>`<option value="${x.id}">${E(x.sender)} - ${rs(x.amount)} - ${when(x.date)}</option>`).join('');
+ const addSrc=(l={})=>{const r=document.createElement('div');r.className='src';r.innerHTML=`<select aria-label="Source payment"><option value="">Select payment</option>${opts}</select><input type="number" placeholder="Amount" aria-label="Amount from this payment">`;r.firstChild.value=l.id||'';r.lastChild.value=l.amt||'';$('#srcs').append(r)};
+ (linksOf(v).length?linksOf(v):[{}]).forEach(addSrc);$('#add').onclick=()=>addSrc();
+ for(const i of ['sender','receiver']){
+  const inp=$('#'+i),box=$('#s_'+i);
+  const show=()=>{const w=key(inp.value);box.replaceChildren(...names.filter(n=>n&&key(n).includes(w)&&key(n)!=w).slice(0,6).map(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>{inp.value=n;box.replaceChildren()};return b}))};
+  inp.onfocus=inp.oninput=show;
+ }
+ const tog=()=>$('#lw').hidden=$('#type').value!='out';$('#type').onchange=tog;tog();
+ $('#no').onclick=()=>{view='list';render()};
+ if(sample)$('#slip').onchange=e=>read(e.target.files[0]);
+ let sure=false;
+ $('#save').onclick=async()=>{
+  const o={};['type','date','txid','amount','sTitle','rTitle','sender','receiver','note'].forEach(i=>o[i]=$('#'+i).value.trim());
+  o.amount=Number(o.amount);o.links=o.type=='out'?[...app.querySelectorAll('.src')].map(r=>({id:r.firstChild.value,amt:Number(r.lastChild.value)||0})).filter(l=>l.id):[];
+  if(o.links.length==1&&!o.links[0].amt)o.links[0].amt=o.amount;
+  if(o.links.some(l=>!(l.amt>0))||total(o.links.map(l=>({amount:l.amt})))>o.amount+0.001)return msg('Enter an amount for each source. Together they cannot exceed the payment amount.');
+  if(new Set(o.links.map(l=>l.id)).size<o.links.length)return msg('The same source is selected twice.');
+  for(const l of o.links){const used=tx.filter(x=>x.id!=v.id).flatMap(linksOf).filter(y=>y.id==l.id).reduce((n,y)=>n+y.amt,0);if(used+l.amt>tx.find(x=>x.id==l.id)?.amount+0.001)return msg('A source payment does not have that much left to forward.')}
+  const near=(a,b)=>{a=key(a).replace(/\s/g,'');b=key(b).replace(/\s/g,'');let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!=b[j-1]));p=c}return p[b.length]<=(Math.min(a.length,b.length)>4?2:1)};
+  for(const i of ['sender','receiver']){
+   const same=names.find(n=>key(n)==key(o[i]));if(same){o[i]=same;continue}
+   const like=names.find(n=>n&&near(n,o[i]));
+   if(like&&$('#'+i).dataset.ok!=o[i]){$('#'+i).dataset.ok=o[i];return msg('"'+o[i]+'" looks like the existing name "'+like+'". Tap the name field to pick it, or press Save again to create a new profile.')}
+  }
+  const id=x=>key(x).replace(/\s/g,'');
+  if(o.txid&&tx.some(x=>x.id!=v.id&&id(x.txid||'')==id(o.txid)))return msg('This transaction ID is already recorded. Duplicate slip blocked.');
+  if(!o.date||!(o.amount>0)||!o.sender||!o.receiver)return msg('Date, amount, sender name and receiver name are required.');
+  if(!sure&&tx.some(x=>x.id!=v.id&&x.amount==o.amount&&x.date==o.date&&x.type==o.type)){sure=true;return msg('An entry with this time and amount already exists. Press Save again to keep both.')}
+  $('#save').disabled=true;
+  try{const c=db.collection(base+'/book/tx');o.slipId=v.slipId||'';const file=$('#slip')?.files[0];
+   if(file&&assets)o.slipId=(await assets.upload(file)).id;
+   await(t?c.doc(t.id):c.doc()).set(o);
+   if(v.slipId&&v.slipId!=o.slipId)assets?.delete(v.slipId).catch(()=>{});view='list';render()}
+  catch(e){msg('Not saved. Try again.');$('#save').disabled=false}
+ };
+ if(t)$('#del').onclick=async e=>{
+  if(e.target.textContent=='Delete')return e.target.textContent='Confirm delete';
+  try{await db.collection(base+'/book/tx').doc(t.id).delete();if(t.slipId)assets?.delete(t.slipId).catch(()=>{});view='list';render()}catch(x){msg('Not deleted.')}
+ };
+}
+const msg=s=>{const m=$('#st');if(m){m.textContent=s;m.scrollIntoView({block:'nearest'})}};
+async function read(file){
+ if(!file)return;
+ const save=$('#save');save.disabled=true;msg('Reading slip…');
+ try{
+  const r=await sample.json('This is a bank or wallet payment slip. Reply with JSON only: {"date":"YYYY-MM-DDTHH:MM (24h) or empty","amount":number or null,"sTitle":"sender account title","rTitle":"receiver account title","txid":"transaction or reference number"}. Use empty values for anything not clearly visible. Never guess. The amount is the transferred amount, not fees or balance.',{images:[file]});
+  if(!save.isConnected)return;
+  for(const i of ['date','amount','sTitle','rTitle','txid'])$('#'+i).value=r[i]??'';
+  msg('Details filled. Check them against the slip and complete any empty fields.');
+ }catch(e){msg('Could not read the slip. Enter the details manually.')}
+ save.disabled=false;
+}
+</script>

@@ -1,0 +1,23 @@
+SETUP (computer par, sirf 1 dafa)
+
+1. console.firebase.google.com par apne Gmail se login > Create project (free Spark plan).
+2. Build > Authentication > Get started > Email/Password > Enable.
+3. Build > Firestore Database > Create database > Production mode.
+4. Firestore > Rules mein ye paste karke Publish dabayein:
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /data/users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+
+5. Project settings (gear) > Your apps > Web (</>) > app register karein.
+   firebaseConfig wala { ... } copy karein.
+6. config.js ko Notepad mein kholein, "null" ki jagah { ... } paste karke save karein.
+7. app.netlify.com/drop par account bana kar poora "app" folder drag karein. Aap ko link milega.
+8. Phone par link Chrome mein kholein > Create account > menu > Add to Home screen.
+9. Internet on rakh kar app 1-2 minute khula rakhein aur ek slip upload karein,
+   taake slip reader phone mein save ho jaye. Phir offline chalega.
