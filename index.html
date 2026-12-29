@@ -189,7 +189,7 @@ function form(t){
    if(like&&$('#'+i).dataset.ok!=o[i]){$('#'+i).dataset.ok=o[i];return msg('"'+o[i]+'" looks like the existing name "'+like+'". Tap the name field to pick it, or press Save again to create a new profile.')}
   }
   const id=x=>key(x).replace(/\s/g,'');
-  if(o.txid&&tx.some(x=>x.id!=v.id&&id(x.txid||'')==id(o.txid)))return msg('This transaction ID is already recorded. Duplicate slip blocked.');
+  if(o.txid&&tx.some(x=>x.id!=v.id&&id(x.txid||'')==id(o.txid)&&x.amount==o.amount))return msg('This transaction ID is already recorded. Duplicate slip blocked.');
   if(!o.date||!(o.amount>0)||!o.sender||!o.receiver)return msg('Date, amount, sender name and receiver name are required.');
   if(!sure&&tx.some(x=>x.id!=v.id&&x.amount==o.amount&&x.date==o.date&&x.type==o.type)){sure=true;return msg('An entry with this time and amount already exists. Press Save again to keep both.')}
   $('#save').disabled=true;
@@ -212,7 +212,7 @@ async function read(file){
   const r=await sample.json('This is a bank or wallet payment slip. Reply with JSON only: {"date":"YYYY-MM-DDTHH:MM (24h) or empty","amount":number or null,"sTitle":"sender account title","rTitle":"receiver account title","txid":"transaction or reference number"}. Use empty values for anything not clearly visible. Never guess. The amount is the transferred amount, not fees or balance.',{images:[file]});
   if(!save.isConnected)return;
   for(const i of ['date','amount','sTitle','rTitle','txid'])$('#'+i).value=r[i]??'';
-  msg('Details filled. Check them against the slip and complete any empty fields.');
+  msg('Details filled. Check them against the slip and complete any empty fields. If the time shows 00:00, type it from the slip.');
  }catch(e){msg('Could not read the slip. Enter the details manually.')}
  save.disabled=false;
 }
