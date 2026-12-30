@@ -51,13 +51,13 @@ a[data-w],a[data-e],a[data-s],a[data-p],nav button,.row button{-webkit-user-sele
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <header>Hisab Khata<span>Payment ledger and account records</span></header>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
 <main id="app">Loading…</main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" defer></script>
 <script src="config.js"></script>
 <script src="shim.js"></script>
 <script>
@@ -72,13 +72,25 @@ const inRange=t=>(!from||t.date.slice(0,10)>=from)&&(!to||t.date.slice(0,10)<=to
 const dates=()=>`<div class="row"><label style="flex:1">From date<input id="from" type="date" value="${from}"></label><label style="flex:1">To date<input id="to" type="date" value="${to}"></label></div>`;
 const total=a=>a.reduce((s,t)=>s+Number(t.amount),0);
 
+let ready;
 (async()=>{
- try{
+ let saved=null;try{saved=JSON.parse(localStorage.getItem('hk:device'))}catch(e){}
+ // sign-in is checked in the background; this phone already knows its PIN
+ ready=(async()=>{
   const u=await claude.use('user');db=await claude.use('db');
   sample=await claude.use('sample');dl=await claude.use('downloads');assets=await claude.use('assets');
-  if(!u||!db){app.textContent='Sign in to your Claude account, then open this page.';return}
-  base='data/users/'+await u.id();
-  pinDoc=db.doc(base+'/pin');
+  const b='data/users/'+await u.id();
+  if(saved&&saved.b!=b){localStorage.removeItem('hk:device');location.reload()}
+  base=b;pinDoc=db.doc(base+'/pin');
+ })();
+ try{
+  if(saved){
+   base=saved.b;
+   let r=null;try{r=JSON.parse(localStorage.getItem('hk:'+base))}catch(e){}
+   if(r&&Date.now()-r.t<300000)await start(r.h);else lock(saved.h);
+   return;
+  }
+  await ready;
   const s=await pinDoc.get();
   lock(s.exists?s.data().hash:null);
  }catch(e){app.textContent='Could not load data. Check your connection and reopen.'}
@@ -87,6 +99,7 @@ const total=a=>a.reduce((s,t)=>s+Number(t.amount),0);
 async function hash(p){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(base+p));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function lock(h){
  open=false;
+ try{localStorage.removeItem('hk:'+base)}catch(e){}
  app.innerHTML=`<div class="box"><h1>Secure sign in</h1><label>${h?'Enter your PIN':'Create a PIN (at least 4 digits)'}<input id="pin" type="password" inputmode="numeric"></label><button class="p" id="go">${h?'Sign in':'Set PIN'}</button><p id="m"></p></div>`;
  $('#go').onclick=async()=>{
   const p=$('#pin').value;if(p.length<4)return $('#m').textContent='PIN must be at least 4 digits.';
@@ -101,16 +114,21 @@ function lock(h){
 let pinHash,unsub,last=Date.now();
 // after 3 minutes without use, cover the screen; anything being typed stays underneath
 function idle(){
- if(!open||Date.now()-last<180000||$('#al'))return;
+ if(!open||Date.now()-last<300000||$('#al'))return;
+ try{localStorage.removeItem('hk:'+base)}catch(e){}
  const o=document.createElement('div');o.id='al';o.innerHTML='<div class="box"><h1>Locked</h1><label>Enter your PIN<input id="apin" type="password" inputmode="numeric"></label><button class="p" id="ago">Unlock</button><p id="am2"></p></div>';
  document.body.append(o);
- o.querySelector('button').onclick=async()=>{if(await hash(o.querySelector('input').value)==pinHash){last=Date.now();o.remove()}else o.querySelector('#am2').textContent='Incorrect PIN.'};
+ o.querySelector('button').onclick=async()=>{if(await hash(o.querySelector('input').value)==pinHash){touch();o.remove()}else o.querySelector('#am2').textContent='Incorrect PIN.'};
 }
 setInterval(idle,10000);
 document.addEventListener('visibilitychange',idle);
-for(const e of ['pointerdown','keydown','input','scroll'])addEventListener(e,()=>{idle();if(!$('#al'))last=Date.now()},true);
-function start(h){
- pinHash=h;open=true;last=Date.now();setTimeout(takeShared,300);
+for(const e of ['pointerdown','keydown','input','scroll'])addEventListener(e,()=>{idle();if(!$('#al'))touch()},true);
+function touch(){last=Date.now();if(open)try{localStorage.setItem('hk:'+base,JSON.stringify({t:last,h:pinHash}))}catch(e){}}
+async function start(h){
+ if(!db)app.textContent='Opening…';
+ await ready;
+ try{localStorage.setItem('hk:device',JSON.stringify({b:base,h}))}catch(e){}
+ pinHash=h;open=true;touch();setTimeout(takeShared,300);
  if(!sub2)sub2=db.collection(base+'/book/people').onSnapshot(s=>{people=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));if(open&&loaded&&view!='form'&&!document.activeElement?.matches('input'))render()},()=>{});
  if(!unsub)unsub=db.collection(base+'/book/tx').onSnapshot(s=>{
   const all=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));tx=all.filter(t=>!t.deleted);bin=all.filter(t=>t.deleted);
@@ -142,7 +160,7 @@ function render(){
  $('#new').onclick=()=>form();
  $('#l').onclick=()=>{view='list';render()};
  $('#pp').onclick=()=>{view='people';render()};
- $('#so').onclick=()=>signOutApp();$('#im').onclick=importCsv;
+ $('#so').onclick=()=>{localStorage.removeItem('hk:device');signOutApp()};$('#im').onclick=importCsv;
  $('#lk').onclick=()=>lock(pinHash);
  if(dl)$('#bk').onclick=backup;
  if(view=='list'){

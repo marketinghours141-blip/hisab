@@ -10,6 +10,7 @@ self.addEventListener('fetch',e=>{
  const u=new URL(e.request.url),own=u.origin==location.origin;
  const lib=/(^www\.gstatic\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|tessdata|fonts\.g)/.test(u.hostname);
  if(e.request.method!='GET'||!(own||lib))return;
- const net=()=>fetch(e.request).then(r=>{if(r.ok||r.type=='opaque'){const k=r.clone();caches.open(C).then(c=>c.put(e.request,k))}return r});
- e.respondWith(own?net().catch(()=>caches.match(e.request)):caches.match(e.request).then(h=>h||net()));
+ const net=()=>fetch(e.request,own?{cache:'no-cache'}:{}).then(r=>{if(r.ok||r.type=='opaque'){const k=r.clone();caches.open(C).then(c=>c.put(e.request,k))}return r});
+ if(own){const fresh=net();e.waitUntil(fresh.catch(()=>{}));e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(h=>h||fresh));return}
+ e.respondWith(caches.match(e.request).then(h=>h||net()));
 });
