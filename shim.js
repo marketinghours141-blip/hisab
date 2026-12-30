@@ -61,7 +61,7 @@ function parse(data){
  return{date,amount:a?Number(a.replace(/,/g,'')):'',sTitle,rTitle,txid};
 }
 const dl={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=filename;a.click()}};
-window.claude={use:async n=>n=='user'?{id:async()=>(await signedIn).uid}:{db,sample,dl,assets}[n]};
+window.claude={use:async n=>n=='user'?{id:async()=>(await signedIn).uid}:{db,sample,downloads:dl,assets}[n]};
 window.signOutApp=()=>auth.signOut().then(()=>location.reload());
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 })();
