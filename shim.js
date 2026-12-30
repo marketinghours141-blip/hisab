@@ -18,6 +18,7 @@ const signedIn=new Promise(done=>auth.onAuthStateChanged(u=>{
 }));
 const slips=()=>fs.collection('data/users/'+auth.currentUser.uid+'/files/slip');
 window.slipUrl=async id=>(await slips().doc(id).get()).data().d;
+window.slipPut=(id,d)=>soon(slips().doc(id).set({d}));
 const assets={upload:async f=>{const b=await createImageBitmap(f),k=Math.min(1,1400/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);const r=slips().doc();await soon(r.set({d:c.toDataURL('image/jpeg',.6)}));return{id:r.id}},delete:i=>soon(slips().doc(i).delete())};
 let worker;const ocr=()=>worker||(worker=Tesseract.createWorker('eng').catch(e=>{worker=null;throw e}));
 ocr().catch(()=>{});

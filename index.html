@@ -22,6 +22,31 @@ label{display:block;font-size:12px;font-weight:500;color:var(--mute);margin-bott
 small{color:var(--mute);display:block}a{color:var(--link);cursor:pointer}
 #ov{position:fixed;inset:0;background:#000d;z-index:20;overflow:auto;padding:48px 12px;text-align:center}#ov img{max-width:100%}.src{display:flex;gap:6px;margin-bottom:6px}.src select{flex:1;min-width:0}.src input{width:110px}
 fieldset.pay{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;padding:10px;min-width:0}legend{font-weight:600}
+@media(max-width:700px){table.cards,.cards tbody,.cards tr,.cards td{display:block;width:100%;white-space:normal}.cards tr:first-child{display:none}.cards tr{border-bottom:6px solid var(--bg);padding:6px 0}.cards td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 12px;text-align:right}.cards td[data-l]::before{content:attr(data-l);color:var(--mute);font-weight:400}.cards td:last-child{justify-content:flex-end;gap:18px}.cards br{display:none}.cards small{text-align:right}}
+#al{position:fixed;inset:0;z-index:30;background:var(--bg);padding:80px 16px}
+/* banking theme */
+:root{--bg:#eef2fb;--line:#e1e7f5;--in:#05875c;--out:#d0334a;--navy:#1537a6;--gold:#f2b93b;--link:#1d4ed8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#070d1f;--card:#101a36;--line:#243258;--in:#45d8a0;--out:#ff8093;--navy:#2b55d6;--link:#93b4ff}}
+header{background:linear-gradient(120deg,#08164a,#1537a6 55%,#0b8f9c);padding:22px 18px 46px;font-size:22px;border-bottom:4px solid var(--gold);letter-spacing:.3px}
+header::before{content:"HK";float:right;width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#ffe08a,#d99a14);color:#08164a;font-size:16px;font-weight:700;display:grid;place-items:center}
+main{margin-top:-28px;padding-bottom:90px}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));background:var(--card);border-radius:18px;padding:12px;box-shadow:0 10px 28px #0a1f6b26}
+nav button{border:0;background:var(--bg);border-radius:12px;font-size:12.5px;padding:11px 4px;color:var(--link);font-weight:600}
+#new{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:15;width:auto;border-radius:30px;padding:15px 22px;font-size:15px;background:linear-gradient(135deg,#1537a6,#0b8f9c);color:#fff;box-shadow:0 8px 22px #0a1f6b66}
+h1{font-size:22px;border-left:5px solid var(--gold);padding-left:10px}h2{color:var(--link)}
+button,input,select{border-radius:12px;padding:11px 14px}input:focus,select:focus{outline:3px solid #1d4ed855;border-color:var(--link)}
+.p{background:linear-gradient(135deg,#1537a6,#0b6fb0);border:0;color:#fff;font-weight:600}
+.box{border:0;border-radius:18px;box-shadow:0 10px 28px #0a1f6b22;border-top:5px solid var(--gold)}
+fieldset.pay{border-radius:14px;background:var(--bg)}
+.tw{border:0;border-radius:18px;box-shadow:0 8px 24px #0a1f6b1c}th{background:#1537a6;color:#fff;padding:13px 12px}
+td[data-l=Type]::after{content:""}td.in,td.out{font-weight:600}.amt{font-size:16px}
+@media(max-width:700px){.tw:has(.cards){background:transparent;box-shadow:none}
+.cards tr:not(:first-child){background:var(--card);border:0;border-left:6px solid var(--link);border-radius:16px;margin-bottom:12px;padding:10px 0;box-shadow:0 6px 18px #0a1f6b1f}
+.cards tr:has(td.in){border-left-color:var(--in)!important}.cards tr:has(td.out){border-left-color:var(--out)!important}
+.cards td[data-l=Amount]{font-size:20px;border-top:1px dashed var(--line);margin-top:6px;padding-top:8px}
+.cards td[data-l=Type]{align-items:center}.cards td:last-child{margin-top:6px}
+.cards td[data-l]{flex-wrap:wrap;row-gap:0}.cards td[data-l]::before{margin-right:auto}.cards td small{width:100%}.cards td small:empty{display:none}
+.cards td:last-child a{background:var(--bg);border-radius:20px;padding:5px 14px;font-weight:600;text-decoration:none}}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <header>Hisab Khata<span>Payment ledger and account records</span></header>
@@ -39,7 +64,7 @@ const $=s=>document.querySelector(s),app=$('#app');
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const rs=n=>'Rs '+Number(n||0).toLocaleString('en-PK');
 const key=s=>(s||'').trim().toLowerCase();
-let ftype='all',assets,from='',to='',db,sample,dl,base,pinDoc,tx=[],loaded=false,open=false,view='list',person='',q='';
+let bin=[],people={},sub2,ftype='all',assets,from='',to='',db,sample,dl,base,pinDoc,tx=[],loaded=false,open=false,view='list',person='',q='';
 const party=t=>t.type=='in'?t.sender:t.receiver;
 const linksOf=t=>t.type!='out'?[]:t.links||(t.link?[{id:t.link,amt:t.amount}]:[]);
 const inRange=t=>(!from||t.date.slice(0,10)>=from)&&(!to||t.date.slice(0,10)<=to);
@@ -72,34 +97,47 @@ function lock(h){
   }catch(e){$('#m').textContent='Could not check the PIN. Try again.'}
  };
 }
-let pinHash,unsub;
+let pinHash,unsub,last=Date.now();
+// after 3 minutes without use, cover the screen; anything being typed stays underneath
+function idle(){
+ if(!open||Date.now()-last<180000||$('#al'))return;
+ const o=document.createElement('div');o.id='al';o.innerHTML='<div class="box"><h1>Locked</h1><label>Enter your PIN<input id="apin" type="password" inputmode="numeric"></label><button class="p" id="ago">Unlock</button><p id="am2"></p></div>';
+ document.body.append(o);
+ o.querySelector('button').onclick=async()=>{if(await hash(o.querySelector('input').value)==pinHash){last=Date.now();o.remove()}else o.querySelector('#am2').textContent='Incorrect PIN.'};
+}
+setInterval(idle,10000);
+document.addEventListener('visibilitychange',idle);
+for(const e of ['pointerdown','keydown','input','scroll'])addEventListener(e,()=>{idle();if(!$('#al'))last=Date.now()},true);
 function start(h){
- pinHash=h;open=true;
+ pinHash=h;open=true;last=Date.now();
+ if(!sub2)sub2=db.collection(base+'/book/people').onSnapshot(s=>{people=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));if(open&&loaded&&view!='form'&&!document.activeElement?.matches('input'))render()},()=>{});
  if(!unsub)unsub=db.collection(base+'/book/tx').onSnapshot(s=>{
-  tx=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const all=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));tx=all.filter(t=>!t.deleted);bin=all.filter(t=>t.deleted);
   loaded=true;if(open&&view!='form')render();
  },()=>{if(open)app.textContent='Could not load records. Reopen the page.'});
  render();
 }
 const when=x=>E((x||'').replace('T',' '));
-const table=(list,extra,label)=>list.length?`<div class="tw"><table><tr><th>Date &amp; time</th><th>Sender</th><th>Receiver</th><th>Type</th><th class="amt">Amount</th>${label?`<th>${label}</th>`:''}<th></th></tr>${list.map(t=>`<tr><td>${when(t.date)}</td><td><a data-p="${E(t.sender)}">${E(t.sender)}</a><small>${E(t.sTitle)}</small></td><td><a data-p="${E(t.receiver)}">${E(t.receiver)}</a><small>${E(t.rTitle)}</small></td><td class="${t.type}">${t.type=='in'?'Received':'Sent'}</td><td class="amt ${t.type}">${rs(t.amount)}<small>${E(t.note)}</small><small>${t.txid?'ID: '+E(t.txid):''}</small></td>${label?`<td>${extra(t)}</td>`:''}<td>${t.slipId?`<a data-s="${E(t.slipId)}">View slip</a><br>`:''}<a data-e="${t.id}">Edit</a></td></tr>`).join('')}</table></div>`:'<p>No records yet.</p>';
+const table=(list,extra,label)=>list.length?`<div class="tw"><table class="cards"><tr><th>Date &amp; time</th><th>Sender</th><th>Receiver</th><th>Type</th><th class="amt">Amount</th>${label?`<th>${label}</th>`:''}<th></th></tr>${list.map(t=>`<tr><td data-l="Date">${when(t.date)}</td><td data-l="Sender"><a data-p="${E(t.sender)}">${E(t.sender)}</a><small>${E(t.sTitle)}</small></td><td data-l="Receiver"><a data-p="${E(t.receiver)}">${E(t.receiver)}</a><small>${E(t.rTitle)}</small></td><td data-l="Type" class="${t.type}">${t.type=='in'?'Received':'Sent'}</td><td data-l="Amount" class="amt ${t.type}">${rs(t.amount)}<small>${E(t.note)}</small><small>${t.txid?'ID: '+E(t.txid):''}</small></td>${label?`<td>${extra(t)}</td>`:''}<td>${t.slipId?`<a data-s="${E(t.slipId)}">View slip</a><br>`:''}<a data-e="${t.id}">Edit</a><br><a data-w="${t.id}">Share</a></td></tr>`).join('')}</table></div>`:'<p>No records yet.</p>';
 const forwarded=t=>tx.flatMap(x=>linksOf(x).filter(l=>l.id==t.id).map(l=>`${E(x.receiver)}: ${rs(l.amt)}<small>${when(x.date)}</small>`)).join('')||'Not forwarded';
 const source=t=>linksOf(t).map(l=>{const s=tx.find(x=>x.id==l.id);return s?`${E(s.sender)}: ${rs(l.amt)}<small>${when(s.date)}</small>`:''}).join('')||'Not selected';
 function render(){
  if(!loaded){app.textContent='Loading records…';return}
  const ins=tx.filter(t=>t.type=='in'),outs=tx.filter(t=>t.type=='out');
- let h=`<nav><button class="p" id="new">+ New transaction</button><button id="l">Master Table</button><button id="pp">Individual Records</button>${dl?'<button id="bk">Export CSV</button>':''}<button id="lk">Lock</button><button id="im">Import CSV</button><button id="so">Sign out</button></nav>`;
+ let h=`<nav><button class="p" id="new">+ New transaction</button><button id="l">Master Table</button><button id="pp">Individual Records</button>${dl?'<button id="bk">Export CSV</button>':''}<button id="lk">Lock</button><button id="rb">Recycle Bin</button><button id="fb">Full backup</button><button id="rs">Restore backup</button><button id="im">Import CSV</button><button id="so">Sign out</button></nav>`;
  
  if(view=='list')h+=`<h1>Master Table</h1><div class="row">${[['all','All'],['in','Received'],['out','Sent']].map(([v,l])=>`<button data-f="${v}" class="${ftype==v?'p':''}">${l}</button>`).join('')}</div>${dates()}${dl?'<p><button id="pdf">PDF statement</button></p>':''}<label>Search by name, account, amount or date<input id="q" value="${E(q)}"></label><div id="rows"></div>`;
  if(view=='people'){
   const m=new Map(tx.flatMap(t=>[[key(t.sender),t.sender],[key(t.receiver),t.receiver]]));
-  h+=m.size?`<div class="tw"><table><tr><th>Name</th><th class="amt">Transactions</th></tr>${[...m].map(([k,n])=>`<tr><td><a data-p="${E(n)}">${E(n)}</a></td><td class="amt">${tx.filter(t=>key(t.sender)==k||key(t.receiver)==k).length}</td></tr>`).join('')}</table></div>`:'<p>No profiles yet.</p>';
+  h+=m.size?`<div class="tw"><table><tr><th>Name</th><th class="amt">Transactions</th></tr>${[...m].map(([k,n])=>`<tr><td><a data-p="${E(n)}">${E(n)}</a>${phone(n)?`<small><a href="${wa(n)}" target="_blank" rel="noopener">WhatsApp</a></small>`:''}</td><td class="amt">${tx.filter(t=>key(t.sender)==k||key(t.receiver)==k).length}</td></tr>`).join('')}</table></div>`:'<p>No profiles yet.</p>';
  }
  if(view=='person'){
   const k=key(person),a=tx.filter(t=>key(t.sender)==k&&inRange(t)),b=tx.filter(t=>key(t.receiver)==k&&inRange(t));
-  h+=`<h1>${E(person)}</h1>${dates()}${dl?'<p><button id="pdf">PDF statement</button></p>':''}`+`<h2>Sent by this person</h2>${table(a)}<h2>Received by this person</h2>${table(b)}`;
+  h+=`<h1>${E(person)}</h1><label>WhatsApp number<input id="ph" type="tel" placeholder="03001234567" value="${E(phone(person))}"></label><div class="row"><button id="ps">Save number</button>${phone(person)?`<a href="${wa(person)}" target="_blank" rel="noopener"><button class="p">Open WhatsApp</button></a><button id="sum">Send statement</button>`:''}<button id="spdf">Share PDF</button></div><p id="pm"></p>${dates()}${dl?'<p><button id="pdf">PDF statement</button></p>':''}`+`<h2>Sent by this person</h2>${table(a)}<h2>Received by this person</h2>${table(b)}`;
  }
-  app.innerHTML=h;
+  if(view=='bin')h+=`<h1>Recycle Bin</h1>`+(bin.map(t=>`<div class="box" style="margin-bottom:10px"><b>${rs(t.amount)}</b> ${t.type=='in'?'Received':'Sent'}<small>${when(t.date)}, ${E(t.sender)} to ${E(t.receiver)}</small><div class="row"><button data-r="${t.id}">Restore</button><button data-x="${t.id}">Delete forever</button></div></div>`).join('')||'<p>Recycle Bin is empty.</p>');
+ app.innerHTML=h;
+ $('#rb').onclick=()=>{view='bin';render()};$('#fb').onclick=fullBackup;$('#rs').onclick=restore;
  $('#new').onclick=()=>form();
  $('#l').onclick=()=>{view='list';render()};
  $('#pp').onclick=()=>{view='people';render()};
@@ -112,6 +150,13 @@ function render(){
  }else bind();
 }
 function bind(){
+ const col=()=>db.collection(base+'/book/tx');
+ app.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{const {id,deleted,...o}=bin.find(t=>t.id==b.dataset.r);await col().doc(id).set(o)});
+ app.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{if(b.textContent=='Delete forever')return b.textContent='Confirm: delete forever';const t=bin.find(t=>t.id==b.dataset.x);await col().doc(t.id).delete();if(t.slipId)assets.delete(t.slipId).catch(()=>{})});
+ app.querySelectorAll('[data-w]').forEach(a=>a.onclick=()=>share(tx.find(t=>t.id==a.dataset.w)));
+ if($('#ps'))$('#ps').onclick=async()=>{await savePhone(person,$('#ph').value);$('#ph').blur();render()};
+ if($('#sum'))$('#sum').onclick=()=>{const k=key(person);const lines=tx.filter(t=>inRange(t)&&(key(t.sender)==k||key(t.receiver)==k)).map(line);window.open(wa(person)+'?text='+encodeURIComponent('Statement: '+person+'\n\n'+lines.slice(0,40).join('\n')+(lines.length>40?'\n(latest 40 shown)':'')),'_blank')};
+ if($('#spdf'))$('#spdf').onclick=()=>pdf(true);
  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ftype=b.dataset.f;render()});
  for(const i of ['from','to']){const e=$('#'+i);if(e)e.onchange=()=>{if(i=='from')from=e.value;else to=e.value;render()}}
  if($('#pdf'))$('#pdf').onclick=pdf;
@@ -119,7 +164,38 @@ function bind(){
  app.querySelectorAll('[data-p]').forEach(a=>a.onclick=()=>{person=a.dataset.p;view='person';render();scrollTo(0,0)});
  app.querySelectorAll('[data-e]').forEach(a=>a.onclick=()=>form(tx.find(t=>t.id==a.dataset.e)));
 }
-async function pdf(){
+const pid=n=>encodeURIComponent(key(n)).replace(/\./g,'%2E');
+const phone=n=>people[pid(n)]?.phone||'';
+const wa=n=>{let d=phone(n).replace(/\D/g,'').replace(/^00/,'');if(d[0]=='0')d='92'+d.slice(1);return 'https://wa.me/'+d};
+const savePhone=(n,v)=>db.collection(base+'/book/people').doc(pid(n)).set({name:n,phone:v.trim()});
+const line=t=>t.date.replace('T',' ')+' | '+rs(t.amount)+' | '+t.sender+' to '+t.receiver+(t.txid?' | ID '+t.txid:'');
+const note=s=>{const d=document.createElement('p');d.textContent=s;app.prepend(d);scrollTo(0,0)};
+async function share(t){
+ const data={text:line(t)};
+ try{
+  if(t.slipId){const blob=await(await fetch(await slipUrl(t.slipId))).blob();const files=[new File([blob],'slip.jpg',{type:'image/jpeg'})];if(navigator.canShare?.({files}))data.files=files}
+ }catch(e){note('Slip image could not be loaded; sharing text only.')}
+ if(navigator.share)navigator.share(data).catch(()=>{});else window.open('https://wa.me/?text='+encodeURIComponent(data.text),'_blank');
+}
+async function fullBackup(){
+ note('Preparing backup…');const slips={};let missing=0;
+ for(const t of [...tx,...bin])if(t.slipId)try{slips[t.slipId]=await slipUrl(t.slipId)}catch(e){missing++}
+ await dl.save({filename:'hisab-full-backup-'+new Date().toISOString().slice(0,10)+'.json',data:JSON.stringify({tx:[...tx,...bin],people,slips})});
+ note(missing?missing+' slip images could not be loaded. Connect to the internet and back up again.':'Full backup downloaded.');
+}
+function restore(){
+ const i=document.createElement('input');i.type='file';i.accept='.json';
+ i.onchange=async()=>{
+  try{
+   const b=JSON.parse(await i.files[0].text()),have=new Set([...tx,...bin].map(t=>t.id));let n=0;
+   for(const {id,...o} of b.tx){if(have.has(id))continue;if(o.slipId&&b.slips[o.slipId])await slipPut(o.slipId,b.slips[o.slipId]);await db.collection(base+'/book/tx').doc(id).set(o);n++}
+   for(const [k,p] of Object.entries(b.people||{}))if(!people[k])await db.collection(base+'/book/people').doc(k).set(p);
+   note(n+' missing records restored.');
+  }catch(e){note('This backup file could not be restored.')}
+ };
+ i.click();
+}
+async function pdf(toShare){
  const k=key(person),one=view=='person';
 
  const list=tx.filter(t=>inRange(t)&&(one||ftype=='all'||t.type==ftype)&&(one?key(t.sender)==k||key(t.receiver)==k:key([t.date,t.sender,t.receiver,t.sTitle,t.rTitle,t.amount,t.note,t.txid].join(' ')).includes(key(q))));
@@ -128,7 +204,8 @@ async function pdf(){
   d.text(one?'Account statement: '+person:'Transaction statement',14,15);
   d.setFontSize(10);d.text('Period: '+(from||'start')+' to '+(to||'today'),14,22);
   d.autoTable({startY:27,headStyles:{fillColor:[10,42,94]},head:[['Date & time','Transaction ID','Sender','Receiver','Type','Amount']],body:list.map(t=>[t.date.replace('T',' '),t.txid||'',t.sender,t.receiver,t.type=='in'?'Received':'Sent',rs(t.amount)])});
-  await dl.save({filename:'statement.pdf',data:d.output('blob')});
+  const blob=d.output('blob'),files=[new File([blob],'statement.pdf',{type:'application/pdf'})];
+  if(toShare===true&&navigator.canShare?.({files}))await navigator.share({files});else await dl.save({filename:'statement.pdf',data:blob});
  }catch(e){}
 }
 function importCsv(){
@@ -158,7 +235,7 @@ function form(t){
  const names=[...new Set(tx.flatMap(x=>[x.sender,x.receiver]))];
  app.innerHTML=`<div class="box"><h1>${t?'Edit transaction':'New transaction'}</h1>
  <label>Transaction type<select id="type"><option value="in">Received</option><option value="out">Sent</option></select></label>
- ${f('sender','Sender name','autocomplete="off"')}<div class="row" id="s_sender"></div>${f('receiver','Receiver name','autocomplete="off"')}<div class="row" id="s_receiver"></div>
+ ${f('sender','Sender name','autocomplete="off"')}<div class="row" id="s_sender"></div><label hidden>WhatsApp number of this new profile (optional)<input id="p_sender" type="tel"></label>${f('receiver','Receiver name','autocomplete="off"')}<div class="row" id="s_receiver"></div><label hidden>WhatsApp number of this new profile (optional)<input id="p_receiver" type="tel"></label>
  ${t?'':'<label>Upload slips (you can select several at once)<input id="many" type="file" accept="image/*" multiple></label>'}
  <div id="pays"></div>${t?'':'<p><button type="button" id="more">+ Add another payment</button></p>'}
  ${f('note','Note (optional)')}<p id="st" role="status"></p>
@@ -186,7 +263,8 @@ function form(t){
  }
  for(const i of ['sender','receiver']){
   const inp=$('#'+i),box=$('#s_'+i);
-  inp.onfocus=inp.oninput=()=>{const w=key(inp.value);box.replaceChildren(...names.filter(n=>n&&key(n).includes(w)&&key(n)!=w).slice(0,6).map(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>{inp.value=n;box.replaceChildren()};return b}))};
+  inp.addEventListener('input',()=>$('#p_'+i).parentNode.hidden=!inp.value.trim()||names.some(n=>key(n)==key(inp.value)));
+  inp.onfocus=inp.oninput=()=>{const w=key(inp.value);box.replaceChildren(...names.filter(n=>n&&key(n).includes(w)&&key(n)!=w).slice(0,6).map(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>{inp.value=n;$('#p_'+i).parentNode.hidden=true;box.replaceChildren()};return b}))};
  }
  $('#no').onclick=()=>{view='list';render()};
  let sure=false;
@@ -224,12 +302,13 @@ function form(t){
     // a saved block is removed, so a retry cannot add it twice
     if(!t)blocks[n].remove();
    }
+   for(const i of ['sender','receiver']){const p=$('#p_'+i);if(!p.parentNode.hidden&&p.value.trim())await savePhone(head[i],p.value)}
    view='list';render();
   }catch(e){msg('Not saved. Payments still shown here were not saved. Try again.');$('#save').disabled=false}
  };
  if(t)$('#del').onclick=async e=>{
   if(e.target.textContent=='Delete')return e.target.textContent='Confirm delete';
-  try{await db.collection(base+'/book/tx').doc(t.id).delete();if(t.slipId)assets?.delete(t.slipId).catch(()=>{});view='list';render()}catch(x){msg('Not deleted.')}
+  try{const {id,...o}=t;await db.collection(base+'/book/tx').doc(id).set({...o,deleted:Date.now()});view='list';render()}catch(x){msg('Not deleted.')}
  };
 }
 const msg=s=>{const m=$('#st');if(m){m.textContent=s;m.scrollIntoView({block:'nearest'})}};
